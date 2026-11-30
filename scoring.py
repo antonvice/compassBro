@@ -81,49 +81,51 @@ def _average_agreement(answers: dict[int, int], ids: tuple[int, ...]) -> float:
     return sum(values) / len(values) if values else 0.0
 
 
+GROUP_TENSIONS = (
+    (
+        (4, 8, 31),
+        (1, 5, 7, 27, 43),
+        "You favor both market competition and strong social or regulatory guarantees—a mixed-economy impulse rather than a clean left/right package.",
+    ),
+    (
+        (11, 16, 33, 45),
+        (10, 12, 14, 15, 46),
+        "You strongly protect personal autonomy while also accepting meaningful powers for order or safety. The unresolved question is where your emergency line sits.",
+    ),
+    (
+        (33, 44),
+        (3, 27, 43),
+        "You are drawn to decentralization but also to centrally guaranteed public outcomes. You may care more about results than one fixed level of government.",
+    ),
+    (
+        (18, 29),
+        (19, 28, 30),
+        "You combine international solidarity with sovereignty, cultural continuity, or defense priorities—a cosmopolitan outlook with national guardrails.",
+    ),
+    (
+        (21, 22, 23, 41, 42),
+        (25,),
+        "You are optimistic about technology while placing a hard value on privacy. Your politics may hinge on who controls the tools, not whether they exist.",
+    ),
+)
+
+PAIR_TENSIONS = (
+    (31, 32, "You endorsed both competition and cooperation as producing the best outcomes; context probably matters more to you than a single rule."),
+    (33, 34, "You trust both personal judgment and expert influence. That suggests a tension about when expertise should override consent."),
+    (35, 36, "You prioritized both freedom and equality. That is a real value tradeoff, not necessarily an inconsistency."),
+    (37, 38, "You supported both rehabilitation and harsher sentencing, pointing to different instincts for different kinds of harm."),
+    (40, 45, "You preferred a highly ordered society while also treating individual rights as nearly inviolable."),
+    (45, 46, "You treated individual rights as nearly inviolable and also allowed collective needs to outweigh them."),
+    (47, 48, "You described moral values as both objective and subjective—possibly separating core duties from personal or cultural judgments."),
+)
+
+
 def detect_tensions(answers: dict[int, int]) -> tuple[str, ...]:
     tensions: list[str] = []
-    groups = (
-        (
-            (4, 8, 31),
-            (1, 5, 7, 27, 43),
-            "You favor both market competition and strong social or regulatory guarantees—a mixed-economy impulse rather than a clean left/right package.",
-        ),
-        (
-            (11, 16, 33, 45),
-            (10, 12, 14, 15, 46),
-            "You strongly protect personal autonomy while also accepting meaningful powers for order or safety. The unresolved question is where your emergency line sits.",
-        ),
-        (
-            (33, 44),
-            (3, 27, 43),
-            "You are drawn to decentralization but also to centrally guaranteed public outcomes. You may care more about results than one fixed level of government.",
-        ),
-        (
-            (18, 29),
-            (19, 28, 30),
-            "You combine international solidarity with sovereignty, cultural continuity, or defense priorities—a cosmopolitan outlook with national guardrails.",
-        ),
-        (
-            (21, 22, 23, 41, 42),
-            (25,),
-            "You are optimistic about technology while placing a hard value on privacy. Your politics may hinge on who controls the tools, not whether they exist.",
-        ),
-    )
-    for first, second, message in groups:
+    for first, second, message in GROUP_TENSIONS:
         if _average_agreement(answers, first) >= 1.5 and _average_agreement(answers, second) >= 1.5:
             tensions.append(message)
-
-    explicit = (
-        (31, 32, "You endorsed both competition and cooperation as producing the best outcomes; context probably matters more to you than a single rule."),
-        (33, 34, "You trust both personal judgment and expert influence. That suggests a tension about when expertise should override consent."),
-        (35, 36, "You prioritized both freedom and equality. That is a real value tradeoff, not necessarily an inconsistency."),
-        (37, 38, "You supported both rehabilitation and harsher sentencing, pointing to different instincts for different kinds of harm."),
-        (40, 45, "You preferred a highly ordered society while also treating individual rights as nearly inviolable."),
-        (45, 46, "You treated individual rights as nearly inviolable and also allowed collective needs to outweigh them."),
-        (47, 48, "You described moral values as both objective and subjective—possibly separating core duties from personal or cultural judgments."),
-    )
-    for first, second, message in explicit:
+    for first, second, message in PAIR_TENSIONS:
         if answers.get(first, 0) >= 2 and answers.get(second, 0) >= 2:
             tensions.append(message)
 

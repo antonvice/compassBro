@@ -1,28 +1,14 @@
 from __future__ import annotations
 
+import json
 from itertools import groupby as iter_groupby
+from pathlib import Path
+from shutil import copytree
 
 from fasthtml.common import *
 
 from compass_data import IDEOLOGIES, QUESTIONS, SECTION_DESCRIPTIONS, Ideology, Question
-from scoring import QuizResult, cell_color, score_answers
-
-
-app, rt = fast_app(
-    pico=False,
-    static_path="static",
-    hdrs=(
-        Meta(charset="utf-8"),
-        Meta(name="viewport", content="width=device-width, initial-scale=1"),
-        Meta(
-            name="description",
-            content="Explore 64 political neighborhoods and map your values with a transparent 50-question quiz.",
-        ),
-        Link(rel="icon", href="/favicon.svg", type="image/svg+xml"),
-        Link(rel="stylesheet", href="/styles.css"),
-        Script(src="/app.js", defer=True),
-    ),
-)
+from scoring import GROUP_TENSIONS, PAIR_TENSIONS, TRAIT_LABELS, cell_color
 
 
 def brand():
@@ -130,9 +116,8 @@ def compass_cell(ideology: Ideology):
         cls="ideology-cell",
         style=f"--cell-bg:{cell_color(ideology.row, ideology.col)};--tilt:{'-0.6deg' if (ideology.row + ideology.col) % 2 else '0.6deg'}",
         data_search=searchable,
-        hx_get=f"/ideology/{ideology.slug}",
-        hx_target="#ideology-drawer",
-        hx_swap="innerHTML",
+        data_ideology=ideology.slug,
+        aria_haspopup="dialog",
         aria_label=f"Open details for {ideology.name}",
     )
 
@@ -172,14 +157,18 @@ def compass():
             Span("← Economic left", cls="axis-label left"),
             Span("Economic right →", cls="axis-label right"),
             Div(
-                Div(*(compass_cell(ideology) for ideology in IDEOLOGIES), cls="compass-grid"),
-                Div(id="compass-marker", cls="compass-marker", hidden=True, aria_label="Your quiz result"),
+                Div(
+                    *(compass_cell(ideology) for ideology in IDEOLOGIES),
+                    Div(id="compass-marker", cls="compass-marker", hidden=True, aria_label="Your quiz result"),
+                    cls="compass-grid",
+                ),
                 cls="compass-scroll",
             ),
             cls="compass-frame",
         ),
         P("No matching ideology. Try a broader term.", id="compass-empty", cls="empty-search", hidden=True),
-        Div(id="ideology-drawer", cls="ideology-drawer", role="dialog", aria_modal="true", aria_live="polite"),
+        Dialog(id="ideology-drawer", cls="ideology-drawer", aria_labelledby="ideology-title"),
+        *(Template(ideology_detail(ideology), id=f"detail-{ideology.slug}") for ideology in IDEOLOGIES),
         id="compass",
         cls="compass-section",
     )
@@ -234,12 +223,7 @@ def quiz_step(section: str, questions: tuple[Question, ...], index: int, total: 
         actions.append(Button("Next section →", type="button", data_next_step="", cls="button primary"))
     else:
         actions.append(
-            Button(
-                Span("Calculate my coordinates"),
-                Span("Working…", cls="htmx-indicator", id="quiz-spinner"),
-                type="submit",
-                cls="button primary",
-            )
+            Button("Calculate my coordinates", type="submit", cls="button primary")
         )
     return Section(
         Div(
@@ -272,6 +256,7 @@ def quiz():
             ),
             cls="section-heading",
         ),
+        Noscript(P("Enable JavaScript to take the quiz and open ideology details.")),
         Form(
             Div(
                 Div(Div(id="quiz-progress", cls="quiz-progress-bar"), cls="quiz-progress-track"),
@@ -280,16 +265,13 @@ def quiz():
             ),
             *(quiz_step(section, questions, index, len(grouped)) for index, (section, questions) in enumerate(grouped)),
             P(
-                "Privacy: the server calculates this response in memory and does not save answers. This is an exploratory model, not a validated political-science instrument.",
+                "Your browser calculates your result locally. Answers stay on this page and clear when you retake the quiz or reload.",
                 cls="quiz-privacy",
             ),
             id="compass-quiz",
-            method="post",
-            action="/results",
-            hx_post="/results",
-            hx_target="#quiz-result",
-            hx_swap="innerHTML",
-            hx_indicator="#quiz-spinner",
+            method="dialog",
+            autocomplete="off",
+            novalidate=True,
         ),
         Div(id="quiz-result", cls="result-panel", aria_live="polite"),
         id="quiz",
@@ -297,103 +279,51 @@ def quiz():
     )
 
 
-def result_explanation(result: QuizResult) -> str:
-    if abs(result.x) < 1:
-        economic = "Your economic answers nearly cancel: market freedom and collective provision have comparable pull."
-    elif result.x < 0:
-        economic = "Public guarantees, economic equality, regulation, or worker power outweighed your market-oriented answers."
-    else:
-        economic = "Markets, private property, competition, or limits on redistribution outweighed your economically egalitarian answers."
-
-    if abs(result.y) < 1:
-        vertical = "On power and freedom, your answers sit close to the midpoint."
-    elif result.y < 0:
-        vertical = "Civil liberty, privacy, autonomy, and decentralization outweighed order-first uses of authority."
-    else:
-        vertical = "Order, security, hierarchy, or coordinated public power outweighed your liberty-first answers."
-    return f"{economic} {vertical}"
-
-
-def results_panel(result: QuizResult):
-    closest = result.nearest[0]
-    traits = result.traits or (("No strong secondary tilt", 0.0),)
-    tensions = result.tensions or (
-        "No sharp opposing pulls crossed the quiz threshold. That means the selected answers were directionally compatible—not that one label captures everything.",
-    )
-    x_percent = (result.x + 10) * 5
-    y_percent = (10 - result.y) * 5
-    share_text = (
-        f"My Compass / 64 result: Economic {result.x:+.1f}, Authority {result.y:+.1f}. "
-        f"Closest on this simplified map: {', '.join(item.name for item in result.nearest)}."
-    )
-    return Article(
+def results_template():
+    return Template(Article(
         Div(
             Div(
-                P(f"{result.answered} / 50 answers mapped", cls="stamp"),
-                H3(result.headline),
+                P(cls="stamp"),
+                H3(tabindex="-1"),
                 P(
-                    f"Your coordinate is closest to {closest.name} on this illustrative grid. Treat that as a neighborhood, not an identity assignment.",
+                    "Your coordinate is closest to ", Strong(), " on this illustrative grid.",
                     cls="result-lede",
                 ),
                 Div(
-                    Span(f"Economic {result.x:+.1f} · {result.economic_label}", cls="coordinate-badge"),
-                    Span(f"Authority {result.y:+.1f} · {result.authority_label}", cls="coordinate-badge"),
+                    Span(cls="coordinate-badge", data_economic=""),
+                    Span(cls="coordinate-badge", data_authority=""),
                     cls="coordinate-badges",
                 ),
             ),
             Div(
                 Span("YOU", cls="result-map-dot"),
                 cls="result-map",
-                style=f"--dot-x:{x_percent:.1f}%;--dot-y:{y_percent:.1f}%",
                 role="img",
-                aria_label=f"Result plotted at economic {result.x:+.1f}, authority {result.y:+.1f}",
             ),
             cls="result-hero",
-            style=f"--result-bg:{cell_color(closest.row, closest.col)}",
         ),
         Div(
             Section(
                 H4("Why you landed here"),
-                P(result_explanation(result)),
-                P(result.cell_fit, cls="drawer-caveat"),
+                P(data_explanation=""),
+                P(cls="drawer-caveat"),
                 cls="result-block",
             ),
             Section(
                 H4("Closest on this map"),
-                Ol(
-                    *(
-                        Li(
-                            Span(str(index), cls="nearest-rank"),
-                            Span(Strong(ideology.name), Small(ideology.summary)),
-                            cls="nearest-item",
-                            style=f"--item-bg:{cell_color(ideology.row, ideology.col)}",
-                        )
-                        for index, ideology in enumerate(result.nearest, 1)
-                    ),
-                    cls="nearest-list",
-                ),
+                Ol(cls="nearest-list"),
                 cls="result-block",
             ),
             Section(
                 H4("Secondary signals"),
-                Div(
-                    *(
-                        Span(
-                            f"{label} {abs(score):.1f}" if score else label,
-                            cls="trait",
-                            style=f"--trait-bg:{'#73df74' if score >= 0 else '#ff9fce'}",
-                        )
-                        for label, score in traits
-                    ),
-                    cls="trait-cloud",
-                ),
+                Div(cls="trait-cloud"),
                 H4("Biggest coordinate pulls", style="margin-top:26px"),
-                Ul(*(Li(signal) for signal in result.signals), cls="signal-list"),
+                Ul(cls="signal-list"),
                 cls="result-block",
             ),
             Section(
                 H4("Tensions worth unpacking"),
-                Ul(*(Li(tension) for tension in tensions), cls="tension-list"),
+                Ul(cls="tension-list"),
                 cls="result-block",
             ),
             cls="result-body",
@@ -412,11 +342,7 @@ def results_panel(result: QuizResult):
             cls="result-footer",
         ),
         cls="result-card",
-        data_result_coordinates="",
-        data_x=str(result.x),
-        data_y=str(result.y),
-        data_share_text=share_text,
-    )
+    ), id="result-template")
 
 
 def about():
@@ -432,31 +358,12 @@ def about():
     )
 
 
-@rt("/")
-def get():
-    return (
-        Title("Compass / 64 — map the friction in what you believe"),
-        A("Skip to the compass", href="#compass", cls="skip-link"),
-        topbar(),
-        Main(hero(), primer(), compass(), quiz(), about()),
-        Footer(Div("Compass / 64 · exploratory, transparent, and intentionally debatable", cls="site-shell")),
-    )
-
-
-@rt("/ideology/{slug}")
-def get(slug: str):
-    ideology = next((item for item in IDEOLOGIES if item.slug == slug), None)
-    if ideology is None:
-        return Div(
-            Button("×", type="button", cls="icon-button", data_close_drawer="", aria_label="Close"),
-            P("That ideology cell was not found."),
-            cls="drawer-card",
-        )
+def ideology_detail(ideology: Ideology):
     return Article(
         Div(
             Div(
                 P(f"Cell {ideology.row + 1}.{ideology.col + 1} · x {ideology.x:+.2f} · y {ideology.y:+.2f}", cls="stamp"),
-                H2(ideology.name),
+                H2(ideology.name, id="ideology-title"),
             ),
             Button("×", type="button", cls="icon-button", data_close_drawer="", aria_label="Close ideology details"),
             cls="drawer-head",
@@ -473,15 +380,48 @@ def get(slug: str):
     )
 
 
-@rt("/results")
-async def post(req):
-    form = await req.form()
-    answers = {
-        int(key[1:]): int(value)
-        for key, value in form.items()
-        if key.startswith("q") and key[1:].isdigit() and str(value).lstrip("-").isdigit()
+def quiz_data():
+    return {
+        "questions": [
+            dict(id=q.id, prompt=q.prompt, x=q.x_weight, y=q.y_weight, facets=q.facets) for q in QUESTIONS
+        ],
+        "ideologies": [
+            dict(slug=i.slug, name=i.name, summary=i.summary, x=i.x, y=i.y, color=cell_color(i.row, i.col))
+            for i in IDEOLOGIES
+        ],
+        "traitLabels": TRAIT_LABELS,
+        "groupTensions": GROUP_TENSIONS,
+        "pairTensions": PAIR_TENSIONS,
     }
-    return results_panel(score_answers(answers))
 
 
-serve()
+def build():
+    root = Path(__file__).resolve().parent
+    output = root / "dist"
+    copytree(root / "static", output, dirs_exist_ok=True)
+    data = json.dumps(quiz_data(), ensure_ascii=False).replace("<", "\\u003c")
+    page = Html(
+        Head(
+            Meta(charset="utf-8"),
+            Meta(name="viewport", content="width=device-width, initial-scale=1"),
+            Meta(name="description", content="Explore an 8×8 political compass and map your values with a 50-question quiz."),
+            Title("Compass / 64 — map the friction in what you believe"),
+            Link(rel="icon", href="./favicon.svg", type="image/svg+xml"),
+            Link(rel="stylesheet", href="./styles.css"),
+            Script(src="./app.js", type="module"),
+        ),
+        Body(
+            A("Skip to the compass", href="#compass", cls="skip-link"),
+            topbar(),
+            Main(hero(), primer(), compass(), quiz(), about()),
+            Footer(Div("Compass / 64 · exploratory, transparent, and intentionally debatable", cls="site-shell")),
+            results_template(),
+            Script(NotStr(data), id="quiz-data", type="application/json"),
+        ),
+        lang="en",
+    )
+    (output / "index.html").write_text("<!doctype html>\n" + to_xml(page), encoding="utf-8")
+
+
+if __name__ == "__main__":
+    build()

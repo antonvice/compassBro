@@ -1,21 +1,23 @@
 # Compass / 64
 
-An interactive, neobrutalist 8×8 political-compass explorer and transparent 50-question quiz, built with [FastHTML](https://www.fastht.ml/).
+An interactive 8×8 political compass and 50-question quiz. FastHTML generates the static site. The browser scores the quiz locally, and answers are never sent to a server.
 
-## Run it
+## Build and preview
 
 ```bash
-uv sync
-uv run main.py
+uv run --locked python main.py
+uv run --locked python -m http.server 5001 --directory dist
 ```
 
-Open <http://localhost:5001>.
+Open <http://localhost:5001>. The live site is published to [GitHub Pages](https://antonvice.github.io/compassBro/) on pushes to `main`.
 
 ## Test it
 
 ```bash
-uv run python -m unittest discover -s tests -v
+uv run --locked python -m unittest discover -s tests -v
 ```
+
+The scorer parity test uses Node.js to compare browser results with the original Python scoring rules.
 
 ## How the quiz works
 

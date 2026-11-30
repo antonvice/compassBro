@@ -444,6 +444,7 @@ a {
   display: grid;
   min-width: 1120px;
   grid-template-columns: repeat(8, minmax(140px, 1fr));
+  grid-auto-rows: 1fr;
   isolation: isolate;
 }
 
@@ -473,7 +474,7 @@ a {
   transform: scale(1.22) rotate(var(--tilt, -0.6deg));
 }
 
-.ideology-cell[hidden] { display: none; }
+.ideology-cell.is-filtered { visibility: hidden; }
 
 .cell-index {
   font-family: "SFMono-Regular", Consolas, "Liberation Mono", ui-monospace, monospace;
@@ -557,11 +558,22 @@ a {
   align-items: flex-end;
   justify-content: flex-end;
   padding: 24px;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  border: 0;
+  color: var(--ink);
+  background: transparent;
+}
+
+.ideology-drawer[open] { display: flex; }
+
+.ideology-drawer::backdrop {
   background: rgba(16, 16, 16, 0.54);
   backdrop-filter: blur(4px);
 }
-
-.ideology-drawer:has(.drawer-card) { display: flex; }
 
 .drawer-card {
   width: min(520px, 100%);
@@ -685,6 +697,7 @@ a {
 .quiz-step {
   display: none;
   padding: clamp(20px, 5vw, 52px);
+  scroll-margin-top: 150px;
 }
 
 .quiz-step.active { display: block; animation: step-in 180ms ease; }
@@ -1025,10 +1038,6 @@ a {
 }
 
 .result-actions { display: flex; flex-wrap: wrap; gap: 10px; }
-
-.htmx-indicator { display: none; }
-.htmx-request .htmx-indicator,
-.htmx-request.htmx-indicator { display: inline; }
 
 .about-strip {
   padding: 56px 0;
