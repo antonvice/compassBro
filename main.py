@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from hashlib import sha256
 from itertools import groupby as iter_groupby
 from pathlib import Path
 from shutil import copytree
@@ -432,7 +433,13 @@ def quiz_data():
 def build():
     root = Path(__file__).resolve().parent
     output = root / "dist"
-    copytree(root / "static", output, dirs_exist_ok=True)
+    static = root / "static"
+    digest = sha256()
+    for asset in sorted(path for path in static.rglob("*") if path.is_file()):
+        digest.update(asset.relative_to(static).as_posix().encode())
+        digest.update(asset.read_bytes())
+    asset_dir = f"assets/{digest.hexdigest()[:12]}"
+    copytree(static, output / asset_dir, dirs_exist_ok=True)
     data = json.dumps(quiz_data(), ensure_ascii=False).replace("<", "\\u003c")
     page = Html(
         Head(
@@ -440,9 +447,9 @@ def build():
             Meta(name="viewport", content="width=device-width, initial-scale=1"),
             Meta(name="description", content="Explore an 8×8 political compass and map your values with a 50-question quiz."),
             Title("Compass / 64 — map the friction in what you believe"),
-            Link(rel="icon", href="./favicon.svg", type="image/svg+xml"),
-            Link(rel="stylesheet", href="./styles.css"),
-            Script(src="./app.js", type="module"),
+            Link(rel="icon", href=f"./{asset_dir}/favicon.svg", type="image/svg+xml"),
+            Link(rel="stylesheet", href=f"./{asset_dir}/styles.css"),
+            Script(src=f"./{asset_dir}/app.js", type="module"),
         ),
         Body(
             A("Skip to the compass", href="#compass", cls="skip-link"),
