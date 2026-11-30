@@ -881,6 +881,34 @@ a {
   letter-spacing: -0.065em;
 }
 
+.shared-result-hero {
+  grid-template: "heading map" auto "details map" 1fr / minmax(0, 1fr) minmax(0, 360px);
+  align-items: start;
+  gap: 20px 36px;
+  border-bottom: 0;
+}
+
+.shared-result-heading { grid-area: heading; }
+.shared-result-details { grid-area: details; }
+.shared-result-hero .result-map { grid-area: map; width: 100%; }
+.shared-result-hero .result-map-dot { width: 26px; }
+
+.shared-result-heading h2 {
+  margin: 0;
+  font-size: clamp(2.2rem, 5vw, 4.5rem);
+  line-height: 0.95;
+  letter-spacing: -0.05em;
+}
+
+.shared-result-details h3 {
+  margin: 0 0 10px;
+  font-size: 1.15rem;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+}
+
+.shared-result-details .result-actions { margin-top: 16px; }
+
 .result-lede {
   max-width: 700px;
   margin: 0;
@@ -1078,7 +1106,7 @@ footer {
   .direction-grid { grid-template-columns: repeat(2, 1fr); }
   .section-heading { align-items: start; flex-direction: column; }
   .compass-toolbar { width: 100%; }
-  .result-hero { grid-template-columns: 1fr; }
+  .result-hero:not(.shared-result-hero) { grid-template-columns: 1fr; }
   .result-map { width: min(430px, 90%); justify-self: center; }
 }
 
@@ -1113,6 +1141,8 @@ footer {
   .step-actions { flex-wrap: wrap; }
   .step-actions .button { flex: 1; }
   .result-body { grid-template-columns: 1fr; }
+  .shared-result-hero { grid-template: "heading" "map" "details" / minmax(0, 1fr); }
+  .shared-result-hero .result-map { width: min(100%, 235px); }
   .result-block,
   .result-block:nth-child(2n) { border-right: 0; }
   .drawer-card { padding: 20px; }

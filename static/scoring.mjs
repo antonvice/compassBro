@@ -81,23 +81,29 @@ function cellFit(x, y) {
   return "Comfortably inside one grid cell, within the limits of this simplified map.";
 }
 
-export function scoreAnswers(answers, data) {
-  const { questions, ideologies, traitLabels, groupTensions, pairTensions } = data;
-  const x = axisScore(questions, answers, "x");
-  const y = axisScore(questions, answers, "y");
+export function describePosition(x, y, ideologies) {
   const horizontal = x < -1 ? "left" : x > 1 ? "right" : "economic center";
   const vertical = y < -1 ? "Liberty-minded" : y > 1 ? "Authority-minded" : "Institutionally balanced";
   const distance = (ideology) => (x - ideology.x) ** 2 + (y - ideology.y) ** 2;
   return {
     x, y,
-    answered: answers.size,
     nearest: [...ideologies].sort((a, b) => distance(a) - distance(b)).slice(0, 3),
-    traits: traitScores(questions, answers, traitLabels),
-    tensions: detectTensions(answers, groupTensions, pairTensions),
-    signals: strongestSignals(questions, answers),
     headline: `${vertical} ${horizontal}`,
     economicLabel: axisLabel(x, "left", "right"),
     authorityLabel: axisLabel(y, "liberty-oriented", "authority-oriented"),
     cellFit: cellFit(x, y),
+  };
+}
+
+export function scoreAnswers(answers, data) {
+  const { questions, ideologies, traitLabels, groupTensions, pairTensions } = data;
+  const x = axisScore(questions, answers, "x");
+  const y = axisScore(questions, answers, "y");
+  return {
+    ...describePosition(x, y, ideologies),
+    answered: answers.size,
+    traits: traitScores(questions, answers, traitLabels),
+    tensions: detectTensions(answers, groupTensions, pairTensions),
+    signals: strongestSignals(questions, answers),
   };
 }

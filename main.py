@@ -279,6 +279,47 @@ def quiz():
     )
 
 
+def result_coordinates():
+    return Div(
+        Span(cls="coordinate-badge", data_economic=""),
+        Span(cls="coordinate-badge", data_authority=""),
+        cls="coordinate-badges",
+    )
+
+
+def result_map(label=""):
+    return Div(
+        Span(label, cls="result-map-dot"),
+        cls="result-map",
+        role="img",
+    )
+
+
+def shared_result_template():
+    return Template(Article(
+        Div(
+            Div(
+                H2("Shared compass result", tabindex="-1"),
+                result_coordinates(),
+                cls="shared-result-heading",
+            ),
+            result_map(),
+            Div(
+                H3("Closest ideologies"),
+                Ol(cls="nearest-list"),
+                Div(
+                    Button("View on the 8×8 compass", type="button", cls="button blue small", data_show_compass=""),
+                    Button("Copy result link", type="button", cls="button small", data_copy_link=""),
+                    cls="result-actions",
+                ),
+                cls="shared-result-details",
+            ),
+            cls="result-hero shared-result-hero",
+        ),
+        cls="result-card",
+    ), id="shared-result-template")
+
+
 def results_template():
     return Template(Article(
         Div(
@@ -289,17 +330,9 @@ def results_template():
                     "Your coordinate is closest to ", Strong(), " on this illustrative grid.",
                     cls="result-lede",
                 ),
-                Div(
-                    Span(cls="coordinate-badge", data_economic=""),
-                    Span(cls="coordinate-badge", data_authority=""),
-                    cls="coordinate-badges",
-                ),
+                result_coordinates(),
             ),
-            Div(
-                Span("YOU", cls="result-map-dot"),
-                cls="result-map",
-                role="img",
-            ),
+            result_map("YOU"),
             cls="result-hero",
         ),
         Div(
@@ -334,6 +367,7 @@ def results_template():
                 cls="result-disclaimer",
             ),
             Div(
+                Button("Copy result link", type="button", cls="button primary small", data_copy_link=""),
                 Button("Plot on full map", type="button", cls="button blue small", data_show_compass=""),
                 Button("Copy summary", type="button", cls="button small", data_copy_result=""),
                 Button("Retake", type="button", cls="button pink small", data_restart_quiz=""),
@@ -413,9 +447,13 @@ def build():
         Body(
             A("Skip to the compass", href="#compass", cls="skip-link"),
             topbar(),
-            Main(hero(), primer(), compass(), quiz(), about()),
+            Main(
+                Section(id="shared-result", cls="result-panel site-shell", hidden=True),
+                hero(), primer(), compass(), quiz(), about(),
+            ),
             Footer(Div("Compass / 64 · exploratory, transparent, and intentionally debatable", cls="site-shell")),
             results_template(),
+            shared_result_template(),
             Script(NotStr(data), id="quiz-data", type="application/json"),
         ),
         lang="en",

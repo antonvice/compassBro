@@ -1,4 +1,5 @@
-import { scoreAnswers } from "./scoring.mjs";
+import { describePosition, scoreAnswers } from "./scoring.mjs";
+import { resultLink, sharedCoordinates } from "./share.mjs";
 
 (() => {
   const $ = (selector, root = document) => root.querySelector(selector);
@@ -69,38 +70,70 @@ import { scoreAnswers } from "./scoring.mjs";
     return node;
   }
 
-  function renderResult(panel, result, questionCount) {
-    const card = $("#result-template").content.firstElementChild.cloneNode(true);
-    const setText = (selector, text) => { $(selector, card).textContent = text; };
+  async function copyText(button, text) {
+    try {
+      await navigator.clipboard.writeText(text);
+      const label = button.dataset.label ||= button.textContent;
+      button.textContent = "Copied ✓";
+      setTimeout(() => { button.textContent = label; }, 1600);
+    } catch {
+      window.prompt("Copy your result", text);
+    }
+  }
+
+  function plotMarker({ x, y }, label) {
+    const marker = $("#compass-marker");
+    marker.style.setProperty("--marker-x", `${(x + 10) * 5}%`);
+    marker.style.setProperty("--marker-y", `${(10 - y) * 5}%`);
+    marker.setAttribute("aria-label", label);
+    marker.hidden = false;
+    return marker;
+  }
+
+  function renderPosition(card, result, shared = false) {
     const signed = (value) => `${value >= 0 ? "+" : ""}${value.toFixed(1)}`;
     const { x, y, nearest } = result;
-    const xPercent = `${(x + 10) * 5}%`;
-    const yPercent = `${(10 - y) * 5}%`;
     const xLabel = `Economic ${signed(x)}`;
     const yLabel = `Authority ${signed(y)}`;
-
-    setText(".stamp", `${result.answered} / ${questionCount} answers mapped`);
-    setText(".result-hero h3", result.headline);
-    setText(".result-lede strong", nearest[0].name);
-    setText("[data-economic]", `${xLabel} · ${result.economicLabel}`);
-    setText("[data-authority]", `${yLabel} · ${result.authorityLabel}`);
-    setText("[data-explanation]", explanation(result));
-    setText(".drawer-caveat", result.cellFit);
+    $("[data-economic]", card).textContent = `${xLabel} · ${result.economicLabel}`;
+    $("[data-authority]", card).textContent = `${yLabel} · ${result.authorityLabel}`;
 
     $(".result-hero", card).style.setProperty("--result-bg", nearest[0].color);
     const map = $(".result-map", card);
-    map.style.setProperty("--dot-x", xPercent);
-    map.style.setProperty("--dot-y", yPercent);
+    map.style.setProperty("--dot-x", `${(x + 10) * 5}%`);
+    map.style.setProperty("--dot-y", `${(10 - y) * 5}%`);
     map.setAttribute("aria-label", `Result plotted at ${xLabel.toLowerCase()}, ${yLabel.toLowerCase()}`);
 
     nearest.forEach(({ name, summary, color }, index) => {
       const item = element("li", "", "nearest-item");
       const description = element("span");
-      description.append(element("strong", name), element("small", summary));
+      description.append(element("strong", name));
+      if (!shared) description.append(element("small", summary));
       item.append(element("span", String(index + 1), "nearest-rank"), description);
       item.style.setProperty("--item-bg", color);
       $(".nearest-list", card).append(item);
     });
+
+    const linkButton = $("[data-copy-link]", card);
+    linkButton.addEventListener("click", () => copyText(linkButton, resultLink(window.location.href, result)));
+    $("[data-show-compass]", card).addEventListener("click", () => {
+      const marker = plotMarker(result, shared ? "Shared compass result" : "Your quiz result");
+      marker.scrollIntoView({ block: "center", inline: "center" });
+    });
+
+    return { xLabel, yLabel };
+  }
+
+  function renderResult(panel, result, questionCount) {
+    const card = $("#result-template").content.firstElementChild.cloneNode(true);
+    const setText = (selector, text) => { $(selector, card).textContent = text; };
+    const { xLabel, yLabel } = renderPosition(card, result);
+    setText(".stamp", `${result.answered} / ${questionCount} answers mapped`);
+    setText(".result-hero h3", result.headline);
+    setText(".result-lede strong", result.nearest[0].name);
+    setText("[data-explanation]", explanation(result));
+    setText(".drawer-caveat", result.cellFit);
+
     const traits = result.traits.length ? result.traits : [["No strong secondary tilt", 0]];
     for (const [label, score] of traits) {
       const trait = element("span", score ? `${label} ${Math.abs(score).toFixed(1)}` : label, "trait");
@@ -112,25 +145,40 @@ import { scoreAnswers } from "./scoring.mjs";
     const signals = result.signals.length ? result.signals : ["No answers pulled toward either end of an axis."];
     $(".signal-list", card).append(...signals.map((text) => element("li", text)));
 
-    card.dataset.shareText = `My Compass / 64 result: ${xLabel}, ${yLabel}. Closest on this simplified map: ${nearest.map(({ name }) => name).join(", ")}.`;
+    const summaryButton = $("[data-copy-result]", card);
+    const summary = `My Compass / 64 result: ${xLabel}, ${yLabel}. Closest on this simplified map: ${result.nearest.map(({ name }) => name).join(", ")}.`;
+    summaryButton.addEventListener("click", () => copyText(summaryButton, summary));
     panel.replaceChildren(card);
     $("h3", card).focus({ preventScroll: true });
     panel.scrollIntoView({ block: "start" });
-
-    const marker = $("#compass-marker");
-    marker.style.setProperty("--marker-x", xPercent);
-    marker.style.setProperty("--marker-y", yPercent);
-    marker.hidden = false;
+    plotMarker(result, "Your quiz result");
   }
 
-  function setupQuiz() {
+  function setupSharedResult(ideologies) {
+    const panel = $("#shared-result");
+    const render = () => {
+      const position = sharedCoordinates(window.location.hash);
+      if (!position) return;
+      const result = describePosition(position.x, position.y, ideologies);
+      const card = $("#shared-result-template").content.firstElementChild.cloneNode(true);
+      renderPosition(card, result, true);
+      panel.replaceChildren(card);
+      panel.hidden = false;
+      plotMarker(result, "Shared compass result");
+      $("h2", card).focus({ preventScroll: true });
+      panel.scrollIntoView({ block: "start" });
+    };
+    render();
+    window.addEventListener("hashchange", render);
+  }
+
+  function setupQuiz(data) {
     const form = $("#compass-quiz");
     if (!form) return;
     const steps = $$(".quiz-step", form);
     const progress = $("#quiz-progress");
     const progressLabel = $("#quiz-progress-label");
     const resultPanel = $("#quiz-result");
-    const data = JSON.parse($("#quiz-data").textContent);
     const questionCount = data.questions.length;
     let active = 0;
 
@@ -184,27 +232,8 @@ import { scoreAnswers } from "./scoring.mjs";
       renderResult(resultPanel, scoreAnswers(answers, data), questionCount);
     });
 
-    resultPanel.addEventListener("click", async (event) => {
-      const copy = event.target.closest("[data-copy-result]");
-      const plot = event.target.closest("[data-show-compass]");
-      const restart = event.target.closest("[data-restart-quiz]");
-
-      if (copy) {
-        const result = copy.closest(".result-card");
-        const text = result?.dataset.shareText || "";
-        try {
-          await navigator.clipboard.writeText(text);
-          const previous = copy.textContent;
-          copy.textContent = "Copied ✓";
-          setTimeout(() => { copy.textContent = previous; }, 1600);
-        } catch {
-          window.prompt("Copy your result", text);
-        }
-      }
-
-      if (plot) $("#compass-marker").scrollIntoView({ block: "center", inline: "center" });
-
-      if (restart) {
+    resultPanel.addEventListener("click", (event) => {
+      if (event.target.closest("[data-restart-quiz]")) {
         form.reset();
         resultPanel.replaceChildren();
         $("#compass-marker").hidden = true;
@@ -217,8 +246,10 @@ import { scoreAnswers } from "./scoring.mjs";
   }
 
   document.addEventListener("DOMContentLoaded", () => {
+    const data = JSON.parse($("#quiz-data").textContent);
     setupCompassSearch();
     setupDrawer();
-    setupQuiz();
+    setupQuiz(data);
+    setupSharedResult(data.ideologies);
   });
 })();
