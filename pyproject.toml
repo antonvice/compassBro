@@ -1,0 +1,12 @@
+[project]
+name = "compass-64"
+version = "0.1.0"
+description = "An interactive, exploratory 8x8 political compass built with FastHTML."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "python-fasthtml>=0.12.0",
+]
+
+[dependency-groups]
+dev = []
